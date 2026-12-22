@@ -32,7 +32,7 @@ const editor = $('#editor');
 const candidatesBox = $('#candidates');
 
 const state = {
-  tool: 'write',
+  tool: 'draw', // always the pencil at the start, whatever was used last
   color: '#1e1e1e',
   width: 4,
   view: { x: 0, y: 0, zoom: 1 }, // screen = world * zoom + (x, y)
@@ -538,7 +538,6 @@ function writeStorage() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       elements: boardTab.elements,
       view: boardTab.view,
-      tool: state.tool,
       color: state.color,
       width: state.width,
       theme: document.documentElement.dataset.theme,
@@ -566,7 +565,6 @@ function load() {
   if (data && Array.isArray(data.elements)) {
     state.elements = data.elements;
     if (data.view) state.view = data.view;
-    if (data.tool) state.tool = data.tool;
     if (data.color) state.color = data.color;
     if (data.width) state.width = data.width;
   }
