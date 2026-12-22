@@ -29,3 +29,9 @@ list(FILTER web_files EXCLUDE REGEX "README\\.md$")
 add_executable(inkboard src/main.cpp src/resources.qrc)
 target_link_libraries(inkboard PRIVATE inkboard_core)
 qt_add_resources(inkboard "web" PREFIX "/" FILES ${web_files})
+
+# `cmake --install build --prefix ~/.local` puts the app in the launcher.
+include(GNUInstallDirs)
+install(TARGETS inkboard RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES share/inkboard.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES share/inkboard.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)

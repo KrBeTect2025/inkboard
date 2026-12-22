@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Inkboard
+GenericName=Whiteboard and PDF annotator
+Comment=Whiteboard that turns mouse handwriting into text, and writes on PDFs
+Exec=inkboard %U
+Icon=inkboard
+Terminal=false
+MimeType=application/pdf;
+Categories=Graphics;Office;Viewer;
+Keywords=whiteboard;handwriting;draw;notes;pdf;annotate;excalidraw;
+StartupWMClass=inkboard
