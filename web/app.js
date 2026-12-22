@@ -1005,6 +1005,10 @@ editor.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
     e.preventDefault();
     commitEdit();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    commitEdit();
+    saveCurrent();
   }
 });
 editor.addEventListener('blur', commitEdit);
@@ -1569,13 +1573,17 @@ function openDocuments(docs) {
 async function openPdfTab(tab) {
   showStatus(`Opening ${tab.name}...`);
   try {
-    const { pdf, pages } = await loadPdfTab(tab);
+    const { pdf, pages, board } = await loadPdfTab(tab);
     if (!tabs.includes(tab)) {
       pdf.loadingTask.destroy();
       return;
     }
     tab.pdf = { pdf, pages };
     withTab(tab, () => {
+      if (board) {
+        state.elements = board.elements;
+        for (const [id, src] of Object.entries(board.files || {})) addFile(id, src);
+      }
       state.view = initialPdfView(pages);
       tab.savedSnap = snapshot();
     });
@@ -1598,6 +1606,11 @@ async function openDialog() {
   } catch {
     toast("Couldn't show the open dialog.");
   }
+}
+
+function saveCurrent() {
+  if (current.kind === 'pdf') savePdfTab(current);
+  else toast('The whiteboard saves itself.');
 }
 
 // Page Up and Down move a screen at a time through a PDF, Home and End to its ends.
@@ -1664,6 +1677,7 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.shiftKey && key === 'e') return e.preventDefault(), exportPng();
   if (e.shiftKey && e.altKey && e.code === 'KeyD') return e.preventDefault(), toggleTheme();
   if (mod && key === 'o') return e.preventDefault(), openDialog();
+  if (mod && key === 's') return e.preventDefault(), saveCurrent();
   if (mod && key === 'w') return e.preventDefault(), closeTab(current);
   if (mod && e.key === 'Tab') return e.preventDefault(), cycleTab(e.shiftKey ? -1 : 1);
   if (mod && e.key === 'PageDown') return e.preventDefault(), cycleTab(1);
