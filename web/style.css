@@ -166,6 +166,20 @@ html, body {
 .tab .close:hover { background: rgba(0, 0, 0, 0.08); }
 :root[data-theme="dark"] .tab .close:hover { background: rgba(255, 255, 255, 0.1); }
 .tab .close svg { width: 13px; height: 13px; }
+.tab-open {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tab-open:hover { background: var(--hover); color: var(--text); }
+.tab-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 .bottom-left { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
 .bottom-left .island { position: static; }
 .zoom-label { min-width: 56px !important; font-variant-numeric: tabular-nums; font-size: 13px; }

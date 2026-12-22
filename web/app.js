@@ -1549,7 +1549,59 @@ function renderTabs() {
   document.title = current.kind === 'pdf' ? `${current.dirty ? '\u2022 ' : ''}${current.name} - Inkboard` : 'Inkboard';
 }
 
+// Opens PDFs ({id, path, name} from the app) in tabs, or goes to the tab of
+// one that's open already.
+function openDocuments(docs) {
+  let last = null;
+  for (const doc of docs || []) {
+    let tab = tabs.find((t) => t.docId === doc.id);
+    if (!tab) {
+      tab = makeTab({ kind: 'pdf', docId: doc.id, path: doc.path, name: doc.name, loading: true });
+      tabs.push(tab);
+      openPdfTab(tab);
+    }
+    last = tab;
+  }
+  renderTabs();
+  if (last) setTab(last);
+}
+
+async function openPdfTab(tab) {
+  showStatus(`Opening ${tab.name}...`);
+  try {
+    const { pdf, pages } = await loadPdfTab(tab);
+    if (!tabs.includes(tab)) {
+      pdf.loadingTask.destroy();
+      return;
+    }
+    tab.pdf = { pdf, pages };
+    withTab(tab, () => {
+      state.view = initialPdfView(pages);
+      tab.savedSnap = snapshot();
+    });
+  } catch (e) {
+    toast(`Couldn't open ${tab.name}: ${reason(e)}.`);
+    tab.loading = false;
+    closeTab(tab);
+    return;
+  } finally {
+    hideStatus(`Opening ${tab.name}...`);
+  }
+  tab.loading = false;
+  renderTabs();
+  render();
+}
+
+async function openDialog() {
+  try {
+    openDocuments(await (await fetch('api/open', { method: 'POST' })).json());
+  } catch {
+    toast("Couldn't show the open dialog.");
+  }
+}
+
 const actions = {
+  open: openDialog,
   export: exportPng,
   theme: toggleTheme,
   clear: clearBoard,
@@ -1596,6 +1648,7 @@ window.addEventListener('keydown', (e) => {
   if (mod && key === '0') return e.preventDefault(), actions['zoom-reset']();
   if (mod && e.shiftKey && key === 'e') return e.preventDefault(), exportPng();
   if (e.shiftKey && e.altKey && e.code === 'KeyD') return e.preventDefault(), toggleTheme();
+  if (mod && key === 'o') return e.preventDefault(), openDialog();
   if (mod && key === 'w') return e.preventDefault(), closeTab(current);
   if (mod && e.key === 'Tab') return e.preventDefault(), cycleTab(e.shiftKey ? -1 : 1);
   if (mod && e.key === 'PageDown') return e.preventDefault(), cycleTab(1);
@@ -1745,6 +1798,23 @@ window.addEventListener('beforeunload', () => {
   clearTimeout(saveTimer);
   writeStorage();
 });
+// Something dropped on the page itself would replace it; PDFs dropped from a
+// file manager are caught by the window and open in tabs.
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => e.preventDefault());
+
+// What the app window calls into.
+window.inkboard = {
+  open: openDocuments,
+  toast,
+  // Before the window closes: the whiteboard's last change goes to storage.
+  // Unsaved writing on PDFs is dropped, without asking.
+  flush() {
+    clearTimeout(saveTimer);
+    writeStorage();
+    return true;
+  },
+};
 
 boardTab = makeTab({ kind: 'board', name: 'Board' });
 tabs.push(boardTab);
@@ -1761,3 +1831,8 @@ document.fonts.load(fontStr(20), 'Aa').then(() => {
   fontRatios = null;
   render();
 });
+// PDFs named when Inkboard was started (a double-click in the file manager).
+fetch('api/startup')
+  .then((res) => res.json())
+  .then(openDocuments)
+  .catch(() => {});
