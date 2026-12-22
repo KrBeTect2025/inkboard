@@ -174,6 +174,17 @@ function pageIsVisible(p, v) {
   return p.y <= v.y + v.h && p.y + p.h >= v.y && p.x <= v.x + v.w && p.x + p.w >= v.x;
 }
 
+// The index of the page being read: the one nearest the middle of the window,
+// or the last one once its end is in sight, however short it is.
+function pageInView(v) {
+  const { pages } = current.pdf;
+  const last = pages[pages.length - 1];
+  if (last.y + last.h <= v.y + v.h && pages[0].y < v.y) return pages.length - 1;
+  const middle = v.y + v.h / 2;
+  const away = (p) => Math.max(p.y - middle, middle - (p.y + p.h), 0);
+  return pages.reduce((best, p, i) => (away(p) < away(pages[best]) ? i : best), 0);
+}
+
 // Paper, then the best bitmap there is of each visible page, and asks for a
 // better one where it's blurry.
 function drawPages(c, visible) {

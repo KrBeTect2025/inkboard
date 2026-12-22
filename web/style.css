@@ -182,6 +182,7 @@ html, body {
 .tab-open svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
 .bottom-left { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
 .bottom-left .island { position: static; }
+.page-count { padding: 4px 14px; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
 .zoom-label { min-width: 56px !important; font-variant-numeric: tabular-nums; font-size: 13px; }
 
 .icon-sun { display: none; }

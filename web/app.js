@@ -475,6 +475,8 @@ function draw() {
 
   $('#welcome').hidden = current.kind !== 'board' || state.elements.length > 0 || !!(pointer && (pointer.stroke || pointer.arrow));
   $('.zoom-label').textContent = `${Math.round(zoom * 100)}%`;
+  $('#page-count').hidden = !current.pdf;
+  if (current.pdf) $('#page-count').textContent = `${pageInView(visible) + 1} / ${current.pdf.pages.length}`;
   const widthMatters = state.tool === 'draw' || state.tool === 'arrow' || selection().some(hasPts);
   $('.widths').classList.toggle('idle', !widthMatters);
   positionCandidates();
