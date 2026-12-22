@@ -10,9 +10,10 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick DBus Concurrent WebEngineCore WebEngineQuick)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Network Qml Quick DBus Concurrent WebEngineCore WebEngineQuick Test)
 
-# Everything but main.cpp. A new file in src/ needs no line here.
+# Everything but main.cpp, shared by the app and the tests, so each source
+# compiles once and a new file in src/ needs no line here.
 file(GLOB inkboard_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 list(REMOVE_ITEM inkboard_sources ${CMAKE_SOURCE_DIR}/src/main.cpp)
 add_library(inkboard_core STATIC ${inkboard_sources})
@@ -29,6 +30,13 @@ list(FILTER web_files EXCLUDE REGEX "README\\.md$")
 add_executable(inkboard src/main.cpp src/resources.qrc)
 target_link_libraries(inkboard PRIVATE inkboard_core)
 qt_add_resources(inkboard "web" PREFIX "/" FILES ${web_files})
+
+enable_testing()
+add_executable(inkboard_tests tests/inkboard_tests.cpp src/resources.qrc)
+target_link_libraries(inkboard_tests PRIVATE inkboard_core Qt6::Test)
+qt_add_resources(inkboard_tests "web_tests" PREFIX "/" FILES ${web_files})
+add_test(NAME inkboard_tests COMMAND inkboard_tests)
+set_tests_properties(inkboard_tests PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
 
 # `cmake --install build --prefix ~/.local` puts the app in the launcher.
 include(GNUInstallDirs)
