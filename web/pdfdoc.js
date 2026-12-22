@@ -189,7 +189,6 @@ function pageInView(v) {
 // better one where it's blurry.
 function drawPages(c, visible) {
   const { pages } = current.pdf;
-  const dark = document.documentElement.dataset.theme === 'dark';
   if (state.view.zoom !== lastZoom) {
     lastZoom = state.view.zoom;
     zoomChangedAt = performance.now();
@@ -204,8 +203,7 @@ function drawPages(c, visible) {
     c.fillRect(p.x, p.y, p.w, p.h);
     c.restore();
     c.save();
-    // Pages are shown as they are in dark mode, like pictures (the board is inverted).
-    if (dark) c.filter = IMAGE_INVERT_FILTER;
+    // Dark mode inverts pages along with the board, so ink stays readable on them.
     c.imageSmoothingQuality = 'high';
     if (p.full) c.drawImage(p.full.canvas, p.x, p.y, p.w, p.h);
     const t = p.tile;
