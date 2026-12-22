@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="inkboard.svg">../share/inkboard.svg</file>
+    </qresource>
+</RCC>
