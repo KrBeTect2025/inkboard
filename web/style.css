@@ -102,6 +102,70 @@ html, body {
 
 .toolbar { top: 16px; left: 50%; transform: translateX(-50%); }
 .menu { top: 16px; left: 16px; }
+/* The tab strip sits over the top of the board once a PDF is open. */
+.has-tabs .toolbar, .has-tabs .menu { top: 56px; }
+
+.tabs {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  background: var(--island);
+  box-shadow: 0 1px 0 var(--divider);
+  z-index: 15;
+}
+.tab-list { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 240px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab:hover { background: var(--hover); color: var(--text); }
+.tab.active { background: var(--active-bg); color: var(--active-fg); }
+.tab:not(:has(.close)) { padding-right: 10px; }
+.tab.loading { opacity: 0.6; }
+.tab svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab .name { overflow: hidden; text-overflow: ellipsis; }
+/* Unsaved writing: a dot after the name. */
+.tab.dirty .name::after { content: " \2022"; color: var(--primary); }
+.tab .close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.tab .close:hover { background: rgba(0, 0, 0, 0.08); }
+:root[data-theme="dark"] .tab .close:hover { background: rgba(255, 255, 255, 0.1); }
+.tab .close svg { width: 13px; height: 13px; }
 .bottom-left { position: fixed; bottom: 16px; left: 16px; display: flex; gap: 8px; z-index: 10; }
 .bottom-left .island { position: static; }
 .zoom-label { min-width: 56px !important; font-variant-numeric: tabular-nums; font-size: 13px; }
@@ -203,6 +267,6 @@ html, body {
 :root[data-theme="dark"] .editor { filter: invert(93%) hue-rotate(180deg); }
 
 @media (max-width: 640px) {
-  .toolbar { top: auto; bottom: 68px; }
+  .toolbar, .has-tabs .toolbar { top: auto; bottom: 68px; }
   .island .key { display: none; }
 }

@@ -55,7 +55,17 @@ let editing = null;       // { id, snap }
 let candidateFor = null;  // { textId, strokes, cands }
 let taps = [];            // { id, snap, at } of Write strokes that were just a click
 let fontRatios = null;
-const files = new Map();  // fileId -> { src, img }, kept out of the undo history
+let files = new Map();    // fileId -> { src, img }, kept out of the undo history
+
+// Every tab is a board of its own: the whiteboard is the first and is always
+// there, and each open PDF gets one after it. The board being looked at lives
+// in the globals above (state.elements, undoStack, files, ...); the others
+// wait in their tab objects. Unlike the whiteboard, a PDF is only written on
+// Ctrl+S, and closing it drops what wasn't saved, without asking.
+const TABS_HEIGHT = 40;
+const tabs = [];
+let current = null;
+let boardTab = null;
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -462,7 +472,7 @@ function draw() {
     ctx.stroke();
   }
 
-  $('#welcome').hidden = state.elements.length > 0 || !!(pointer && (pointer.stroke || pointer.arrow));
+  $('#welcome').hidden = current.kind !== 'board' || state.elements.length > 0 || !!(pointer && (pointer.stroke || pointer.arrow));
   $('.zoom-label').textContent = `${Math.round(zoom * 100)}%`;
   const widthMatters = state.tool === 'draw' || state.tool === 'arrow' || selection().some(hasPts);
   $('.widths').classList.toggle('idle', !widthMatters);
@@ -488,6 +498,7 @@ function commit(snap) {
   if (undoStack.length > 300) undoStack.shift();
   redoStack = [];
   save();
+  updateDirty(current);
 }
 
 function restore(snap) {
@@ -498,6 +509,7 @@ function restore(snap) {
   hideCandidates();
   state.selectedIds = state.selectedIds.filter((id) => byId(id));
   save();
+  updateDirty(current);
   render();
 }
 
@@ -516,11 +528,13 @@ function redo() {
 
 let saveTimer = null;
 let storageWarned = false;
+// Writes the whiteboard (whichever tab is open) and the tool settings.
 function writeStorage() {
+  if (current === boardTab) stashTab();
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
-      elements: state.elements,
-      view: state.view,
+      elements: boardTab.elements,
+      view: boardTab.view,
       tool: state.tool,
       color: state.color,
       width: state.width,
@@ -593,13 +607,16 @@ async function storeFile(id, src) {
   }
 }
 
-// Loads the pictures the board uses and drops the ones nothing points at any more.
+// Loads the pictures the whiteboard uses and drops the ones nothing points at any more.
 async function loadFiles() {
   try {
     const store = await openFiles('readwrite');
     const [ids, srcs] = await Promise.all([done(store.getAllKeys()), done(store.getAll())]);
-    const used = new Set(state.elements.filter((el) => el.type === 'image').map((el) => el.fileId));
-    ids.forEach((id, i) => (used.has(id) ? addFile(id, srcs[i]) : store.delete(id)));
+    // A PDF may have opened meanwhile; these belong to the whiteboard.
+    withTab(boardTab, () => {
+      const used = new Set(state.elements.filter((el) => el.type === 'image').map((el) => el.fileId));
+      ids.forEach((id, i) => (used.has(id) ? addFile(id, srcs[i]) : store.delete(id)));
+    });
   } catch {
     toast("Couldn't load the pictures on this board.");
   }
@@ -833,6 +850,7 @@ async function convertPending() {
   const ids = pendingIds;
   pendingIds = [];
   if (!ids.some((id) => byId(id))) return;
+  const tab = current;
 
   inflight++;
   showStatus('Recognizing...');
@@ -846,18 +864,23 @@ async function convertPending() {
     if (inflight === 0) hideStatus('Recognizing...');
   }
 
-  // The strokes may have been erased, moved or undone while we waited.
-  const strokes = ids.map(byId);
-  if (!cands.length || strokes.some((s) => !s)) return;
+  // The tab may have been switched or closed while we waited: the text goes
+  // where it was written.
+  if (!tabs.includes(tab)) return;
+  withTab(tab, () => {
+    // The strokes may have been erased, moved or undone while we waited.
+    const strokes = ids.map(byId);
+    if (!cands.length || strokes.some((s) => !s)) return;
 
-  const snap = snapshot();
-  const fit = fitText(cands[0], unionBounds(strokes, false));
-  const firstIndex = state.elements.indexOf(strokes[0]);
-  const text = { id: uid(), type: 'text', text: cands[0], color: strokes[0].color, ...fit };
-  state.elements = state.elements.filter((el) => !ids.includes(el.id));
-  state.elements.splice(Math.min(firstIndex, state.elements.length), 0, text);
-  commit(snap);
-  showCandidates(text.id, JSON.parse(JSON.stringify(strokes)), cands);
+    const snap = snapshot();
+    const fit = fitText(cands[0], unionBounds(strokes, false));
+    const firstIndex = state.elements.indexOf(strokes[0]);
+    const text = { id: uid(), type: 'text', text: cands[0], color: strokes[0].color, ...fit };
+    state.elements = state.elements.filter((el) => !ids.includes(el.id));
+    state.elements.splice(Math.min(firstIndex, state.elements.length), 0, text);
+    commit(snap);
+    if (tab === current) showCandidates(text.id, JSON.parse(JSON.stringify(strokes)), cands);
+  });
   render();
 }
 
@@ -1323,7 +1346,10 @@ function deleteSelected() {
 }
 
 function clearBoard() {
-  if (!state.elements.length || !confirm('Clear the whole board? You can undo this.')) return;
+  const question = current.kind === 'pdf'
+    ? `Clear all the writing on ${current.name}? You can undo this.`
+    : 'Clear the whole board? You can undo this.';
+  if (!state.elements.length || !confirm(question)) return;
   const snap = snapshot();
   state.elements = [];
   pendingIds = [];
@@ -1395,6 +1421,132 @@ function hideStatus(text) {
   $('#status').hidden = !statuses.length;
 }
 
+/* ---------- tabs ---------- */
+
+function makeTab(props) {
+  return {
+    elements: [], selectedIds: [], view: { x: 0, y: 0, zoom: 1 }, undo: [], redo: [],
+    files: new Map(), pending: [], savedSnap: '[]', dirty: false, pdf: null, ...props,
+  };
+}
+
+// Moves the board being looked at out of the globals into its tab, and back.
+function stashTab() {
+  Object.assign(current, {
+    elements: state.elements, selectedIds: state.selectedIds, view: state.view,
+    undo: undoStack, redo: redoStack, files, pending: pendingIds,
+  });
+}
+
+function unstashTab(tab) {
+  current = tab;
+  state.elements = tab.elements;
+  state.selectedIds = tab.selectedIds;
+  state.view = tab.view;
+  undoStack = tab.undo;
+  redoStack = tab.redo;
+  files = tab.files;
+  pendingIds = tab.pending;
+}
+
+// Runs fn on another tab's board, then puts the one being looked at back.
+function withTab(tab, fn) {
+  if (tab === current) return fn();
+  const back = current;
+  stashTab();
+  unstashTab(tab);
+  try {
+    return fn();
+  } finally {
+    stashTab();
+    unstashTab(back);
+  }
+}
+
+// Space the tab strip takes at the top, when it's there.
+const boardTop = () => (tabs.length > 1 ? TABS_HEIGHT : 0);
+
+function updateDirty(tab) {
+  if (tab.kind !== 'pdf') return;
+  const dirty = (tab === current ? snapshot() : JSON.stringify(tab.elements)) !== tab.savedSnap;
+  if (dirty !== tab.dirty) {
+    tab.dirty = dirty;
+    renderTabs();
+  }
+}
+
+function setTab(tab) {
+  if (!tab || tab === current) return;
+  if (editing) commitEdit();
+  if (pendingIds.length) convertPending();
+  hideCandidates();
+  pointer = null;
+  stashTab();
+  unstashTab(tab);
+  renderTabs();
+  setCursor();
+  render();
+}
+
+function cycleTab(step) {
+  const i = tabs.indexOf(current);
+  setTab(tabs[(i + step + tabs.length) % tabs.length]);
+}
+
+// Closing a PDF's tab drops whatever wasn't saved, without asking.
+function closeTab(tab) {
+  if (!tab || tab.kind !== 'pdf') return;
+  const i = tabs.indexOf(tab);
+  if (i < 0) return;
+  if (tab === current) setTab(tabs[i + 1] || tabs[i - 1]);
+  tabs.splice(i, 1);
+  renderTabs();
+  render();
+}
+
+const TAB_ICONS = {
+  board: '<svg viewBox="0 0 24 24"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/></svg>',
+  pdf: '<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>',
+};
+
+function renderTabs() {
+  const show = tabs.length > 1;
+  document.body.classList.toggle('has-tabs', show);
+  $('#tabs').hidden = !show;
+  const list = $('#tabs .tab-list');
+  list.replaceChildren(...tabs.map((tab) => {
+    const el = document.createElement('div');
+    el.className = 'tab';
+    el.classList.toggle('active', tab === current);
+    el.classList.toggle('dirty', !!tab.dirty);
+    el.classList.toggle('loading', !!tab.loading);
+    el.title = tab.kind === 'pdf' ? tab.path : 'Whiteboard';
+    el.innerHTML = TAB_ICONS[tab.kind];
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = tab.name;
+    el.append(name);
+    if (tab.kind === 'pdf') {
+      const close = document.createElement('button');
+      close.className = 'close';
+      close.title = tab.dirty ? 'Close; the writing since the last save goes (Ctrl+W)' : 'Close (Ctrl+W)';
+      close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+      close.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeTab(tab);
+      });
+      el.append(close);
+    }
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (e.button === 1) closeTab(tab);
+      else if (e.button === 0) setTab(tab);
+    });
+    return el;
+  }));
+  document.title = current.kind === 'pdf' ? `${current.dirty ? '\u2022 ' : ''}${current.name} - Inkboard` : 'Inkboard';
+}
+
 const actions = {
   export: exportPng,
   theme: toggleTheme,
@@ -1411,7 +1563,7 @@ document.querySelectorAll('[data-color]').forEach((b) => b.addEventListener('cli
 document.querySelectorAll('[data-width]').forEach((b) => b.addEventListener('click', () => setWidth(Number(b.dataset.width))));
 document.querySelectorAll('[data-action]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.action]()));
 // Keep keyboard focus on the board so shortcuts keep working after a click.
-document.querySelectorAll('.island').forEach((el) => el.addEventListener('mousedown', (e) => e.preventDefault()));
+document.querySelectorAll('.island, .tabs').forEach((el) => el.addEventListener('mousedown', (e) => e.preventDefault()));
 
 const toolKeys = {
   h: 'hand', v: 'select', 1: 'select', w: 'write', 2: 'write', p: 'draw', 3: 'draw', e: 'eraser', 4: 'eraser', a: 'arrow', 5: 'arrow',
@@ -1442,6 +1594,10 @@ window.addEventListener('keydown', (e) => {
   if (mod && key === '0') return e.preventDefault(), actions['zoom-reset']();
   if (mod && e.shiftKey && key === 'e') return e.preventDefault(), exportPng();
   if (e.shiftKey && e.altKey && e.code === 'KeyD') return e.preventDefault(), toggleTheme();
+  if (mod && key === 'w') return e.preventDefault(), closeTab(current);
+  if (mod && e.key === 'Tab') return e.preventDefault(), cycleTab(e.shiftKey ? -1 : 1);
+  if (mod && e.key === 'PageDown') return e.preventDefault(), cycleTab(1);
+  if (mod && e.key === 'PageUp') return e.preventDefault(), cycleTab(-1);
   if (mod && key === 'a') {
     e.preventDefault();
     setTool('select');
@@ -1545,7 +1701,8 @@ async function pasteImage(blob) {
     files.delete(fileId);
     return toast("That picture couldn't be opened.");
   }
-  storeFile(fileId, src);
+  // A PDF keeps its pictures inside itself when saved.
+  if (current === boardTab) storeFile(fileId, src);
   const w = img.naturalWidth / dpr;
   const h = img.naturalHeight / dpr;
   const s = Math.min(1, (W * 0.8) / w, (H * 0.8) / h) / state.view.zoom;
@@ -1561,7 +1718,7 @@ function pasteElements(json) {
   }
   if (!data || !Array.isArray(data.elements) || !data.elements.length) return;
   for (const [id, src] of Object.entries(data.files || {})) {
-    if (!files.has(id)) storeFile(id, src);
+    if (!files.has(id) && current === boardTab) storeFile(id, src);
     addFile(id, src);
   }
   addPasted(data.elements.map((el) => ({ ...el, id: uid() })));
@@ -1587,11 +1744,16 @@ window.addEventListener('beforeunload', () => {
   writeStorage();
 });
 
+boardTab = makeTab({ kind: 'board', name: 'Board' });
+tabs.push(boardTab);
+unstashTab(boardTab);
 load();
+stashTab();
 setTool(state.tool);
 setColor(state.color);
 setWidth(state.width);
 resize();
+renderTabs();
 loadFiles();
 document.fonts.load(fontStr(20), 'Aa').then(() => {
   fontRatios = null;
