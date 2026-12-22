@@ -835,7 +835,7 @@ async function convertPending() {
   if (!ids.some((id) => byId(id))) return;
 
   inflight++;
-  $('#status').hidden = false;
+  showStatus('Recognizing...');
   let cands = [];
   try {
     cands = withSigmaOption(await readStrokes(ids.map(byId).filter(Boolean)));
@@ -843,7 +843,7 @@ async function convertPending() {
     toast("Couldn't reach the handwriting recognizer, so your ink was kept. Are you offline?");
   } finally {
     inflight--;
-    $('#status').hidden = inflight === 0;
+    if (inflight === 0) hideStatus('Recognizing...');
   }
 
   // The strokes may have been erased, moved or undone while we waited.
@@ -1379,6 +1379,20 @@ function toast(msg) {
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
+// The corner note for work in progress; several can be going at once.
+const statuses = [];
+function showStatus(text) {
+  statuses.push(text);
+  $('#status').textContent = text;
+  $('#status').hidden = false;
+}
+function hideStatus(text) {
+  const i = statuses.lastIndexOf(text);
+  if (i >= 0) statuses.splice(i, 1);
+  $('#status').textContent = statuses[statuses.length - 1] || '';
+  $('#status').hidden = !statuses.length;
 }
 
 const actions = {
