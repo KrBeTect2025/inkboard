@@ -623,6 +623,22 @@ function farFromPending(w) {
   return w.x < b.x - h * 1.5 || w.x > b.x + b.w + h * 2.5 || w.y < b.y - h || w.y > b.y + b.h + h;
 }
 
+// On a poor connection a request can hang while the next one goes straight
+// through, so a slow or failed one is tried again before giving up.
+async function askRecognizer(request) {
+  const waits = [6000, 8000, 12000];
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(RECOGNIZER, { ...request, signal: AbortSignal.timeout(waits[i]) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } catch (e) {
+      if (i === waits.length - 1) throw e;
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+}
+
 async function recognize(strokes) {
   const b = unionBounds(strokes, false);
   // Normalise so the line is ~150 units tall whatever the zoom was.
@@ -633,7 +649,7 @@ async function recognize(strokes) {
     s.pts.map((p) => Math.round((p[1] - b.y) * k)),
     s.pts.map((p) => s.t0 - t0 + p[2]),
   ]);
-  const res = await fetch(RECOGNIZER, {
+  const data = await askRecognizer({
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -647,9 +663,7 @@ async function recognize(strokes) {
         language: LANG,
       }],
     }),
-    signal: AbortSignal.timeout(8000),
   });
-  const data = await res.json();
   if (data[0] !== 'SUCCESS') throw new Error(String(data[0]));
   const list = ((data[1] && data[1][0] && data[1][0][1]) || []).map((s) => s.trim()).filter(Boolean);
   return [...new Set(list)];
