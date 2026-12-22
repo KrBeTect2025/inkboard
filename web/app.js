@@ -404,12 +404,13 @@ function draw() {
   renderQueued = false;
   const { x, y, zoom } = state.view;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = current.kind === 'pdf' ? PDF_BACKGROUND : '#ffffff';
   ctx.fillRect(0, 0, W, H);
 
   ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * x, dpr * y);
   const tl = toWorld(0, 0);
   const visible = { x: tl.x, y: tl.y, w: W / zoom, h: H / zoom };
+  if (current.pdf) drawPages(ctx, visible);
   for (const el of state.elements) {
     if (intersects(bounds(el), visible)) drawElement(ctx, el);
   }
@@ -1500,6 +1501,7 @@ function closeTab(tab) {
   if (i < 0) return;
   if (tab === current) setTab(tabs[i + 1] || tabs[i - 1]);
   tabs.splice(i, 1);
+  closePdf(tab);
   renderTabs();
   render();
 }
