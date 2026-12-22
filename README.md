@@ -3,7 +3,8 @@
 A big blank whiteboard where mouse handwriting turns into clean text in
 Excalifont, the hand-drawn font Excalidraw uses. Scribble a word, pause, and
 it becomes text the same size and place as your writing; a bar underneath
-offers other readings if it guessed wrong.
+offers other readings if it guessed wrong. It also opens PDFs in tabs, to write
+on the pages and around them.
 
 ![Inkboard: "hello world" and "red" written with the mouse and turned into text, with the suggestion bar under "red"](docs/screenshot.png)
 
@@ -12,22 +13,26 @@ offers other readings if it guessed wrong.
 - Infinite board: pan, zoom, freehand drawing, hand-drawn arrows, eraser, 5 colors, 3 stroke widths
 - Select, move and resize; draw a loop around things to select them all
 - Paste text and it becomes Excalifont text; paste a picture and it goes on the board as-is
-- Undo/redo, PNG export, dark mode, saves itself in the browser
+- PDFs in tabs: write on the pages or beside them, and save it into the file
+- Undo/redo, PNG export, dark mode, and the whiteboard saves itself
 
-It's plain HTML, CSS and JavaScript: no build step, no dependencies.
+It's a small Qt app (C++ and QML) around a page in plain HTML, CSS and JavaScript.
 
 ## Running it
 
-Open `web/index.html` in Chrome or Chromium. For an app window of its own:
+It needs CMake, a C++17 compiler and Qt 6 with Qt WebEngine (on Arch: `cmake qt6-webengine`).
 
 ```sh
-google-chrome-stable --app="file://$PWD/web/index.html"
+bin/build                                 # builds build/inkboard
+bin/test                                  # builds, then runs the tests
+cmake --install build --prefix ~/.local   # adds it to the app launcher
 ```
 
-The board is saved in the browser's localStorage, and pasted pictures in its IndexedDB
-(they're too big for localStorage); both are per Chrome profile.
-Opening it with a fixed `--profile-directory=Default` (or whichever profile you
-like) keeps it on the same board every time.
+`inkboard` opens the whiteboard, and `inkboard notes.pdf` opens a PDF in a tab. If Inkboard is
+already running, the PDF opens there. The page is compiled into the app, so build and install
+again after changing anything in `web/`.
+
+The whiteboard and its pasted pictures are kept in `~/.local/share/inkboard`.
 
 ## Using it
 
@@ -60,7 +65,19 @@ like) keeps it on the same board every time.
 - `Ctrl+C` / `Ctrl+X` copy or cut the selection. Pasting it back on the board brings back the
   same ink, text and pictures; pasting it in another app gives the words of its texts.
 - `Ctrl+Z` / `Ctrl+Shift+Z` undo and redo (undoing a conversion brings your ink back).
-- `Ctrl+Shift+E` exports a PNG, and `Shift+Alt+D` toggles dark mode.
+- `Ctrl+Shift+E` exports a PNG to your Downloads folder, and `Shift+Alt+D` toggles dark mode.
+
+### PDFs
+
+- `Ctrl+O` opens PDFs, each in its own tab; dropping them on the window works too.
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` switch tabs, and `Ctrl+W` closes a PDF's tab.
+- `PageUp`, `PageDown`, `Home` and `End` move through the pages; the box at the bottom left shows which one you're on.
+- Dark mode turns the pages dark too, pictures in them included. Only on screen: the file keeps its colors.
+- `Ctrl+S` writes your ink and text into the PDF itself, so any viewer shows what's on the pages.
+  What's beside the pages shows only in Inkboard, which opens all of it again as ink and text
+  you can still change.
+- Closing a tab or the window drops whatever wasn't saved, without asking.
+- PDFs that need a password to open aren't supported.
 
 ## How recognition works
 
@@ -68,28 +85,33 @@ Strokes are sent as timed point lists to Google's handwriting recognizer
 (the one behind Google Input Tools and Translate's handwriting box). It reads
 the pen movement rather than a picture, which is why it copes with mouse
 scrawl. No dataset or model is needed, but it does need internet access, and
-what you write in Write mode is sent to Google. Draw mode ink never leaves the
-browser. When the recognizer can't be reached, your ink is kept as-is.
+what you write in Write mode is sent to Google. Draw mode ink never leaves your
+computer. A slow or failed request is tried up to three times; if the recognizer
+still can't be reached, your ink is kept as-is.
 
-That recognizer has no math mode (it reads Σ as "E" or "2"), so `app.js` spots Σ
+That recognizer has no math mode (it reads Σ as "E" or "2"), so `web/app.js` spots Σ
 itself: runs of up to three consecutive strokes are joined end to end in every order and
 direction, resampled, and compared to Σ templates (`SIGMA_THRESHOLD`). The pieces of the
 line between sums are then read separately.
 
-Change `LANG` at the top of `app.js` to recognize another language (`hi`, `de`, `fr`, ...).
+Change `LANG` at the top of `web/app.js` to recognize another language (`hi`, `de`, `fr`, ...).
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `index.html` | The page: canvas, toolbars, suggestion bar |
-| `app.js` | Everything else: board, tools, arrows, recognition, Σ, copy/paste, undo, storage |
-| `style.css` | Excalidraw-like toolbars, light and dark |
-| `fonts.css` | Excalifont, embedded so the page works from `file://` |
-| `icon.svg` | App icon (also the favicon) |
+| `web/index.html` | The page: canvas, toolbars, tabs, suggestion bar |
+| `web/app.js` | The board, tools, arrows, recognition, Σ, copy/paste, undo, tabs, storage |
+| `web/pdfdoc.js` | PDFs: showing the pages, and saving what's written on them |
+| `web/style.css` | Excalidraw-like toolbars, light and dark |
+| `web/fonts.css`, `web/fonts/` | Excalifont, for the page and for saved PDFs |
+| `web/vendor/` | pdf.js, pdf-lib and fontkit; see its [README](web/vendor/README.md) |
+| `src/` | The app: window, files, open dialog, and serving the page as `inkboard://app/` |
+| `tests/` | Tests for `src/` |
+| `share/` | Launcher entry and app icon |
 
 ## Font
 
-`fonts.css` embeds the Latin, Latin-extended and symbols (∑) subsets of Excalifont,
+`web/fonts.css` embeds the Latin, Latin-extended and symbols (∑) subsets of Excalifont,
 taken from `@excalidraw/excalidraw` 0.18.1. Excalifont is © 2024 Excalidraw and licensed
 under the SIL Open Font License 1.1; see [`OFL-Excalifont.txt`](OFL-Excalifont.txt).
