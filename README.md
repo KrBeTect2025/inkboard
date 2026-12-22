@@ -18,10 +18,10 @@ It's plain HTML, CSS and JavaScript: no build step, no dependencies.
 
 ## Running it
 
-Open `index.html` in Chrome or Chromium. For an app window of its own:
+Open `web/index.html` in Chrome or Chromium. For an app window of its own:
 
 ```sh
-google-chrome-stable --app="file://$PWD/index.html"
+google-chrome-stable --app="file://$PWD/web/index.html"
 ```
 
 The board is saved in the browser's localStorage, and pasted pictures in its IndexedDB
