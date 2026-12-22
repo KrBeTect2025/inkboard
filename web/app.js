@@ -1600,6 +1600,21 @@ async function openDialog() {
   }
 }
 
+// Page Up and Down move a screen at a time through a PDF, Home and End to its ends.
+function scrollPdf(key) {
+  const pages = current.pdf.pages;
+  const zoom = state.view.zoom;
+  const screen = (H - boardTop()) * 0.9;
+  if (key === 'PageDown') state.view.y -= screen;
+  else if (key === 'PageUp') state.view.y += screen;
+  else if (key === 'Home') state.view.y = boardTop() + 72 - pages[0].y * zoom;
+  else if (key === 'End') {
+    const last = pages[pages.length - 1];
+    state.view.y = H - 24 - (last.y + last.h) * zoom;
+  }
+  render();
+}
+
 const actions = {
   open: openDialog,
   export: exportPng,
@@ -1653,6 +1668,9 @@ window.addEventListener('keydown', (e) => {
   if (mod && e.key === 'Tab') return e.preventDefault(), cycleTab(e.shiftKey ? -1 : 1);
   if (mod && e.key === 'PageDown') return e.preventDefault(), cycleTab(1);
   if (mod && e.key === 'PageUp') return e.preventDefault(), cycleTab(-1);
+  if (!mod && !e.altKey && current.pdf && ['PageDown', 'PageUp', 'Home', 'End'].includes(e.key)) {
+    return e.preventDefault(), scrollPdf(e.key);
+  }
   if (mod && key === 'a') {
     e.preventDefault();
     setTool('select');
